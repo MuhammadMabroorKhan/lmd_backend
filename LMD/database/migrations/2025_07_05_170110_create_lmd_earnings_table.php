@@ -25,3 +25,4 @@ class CreateLmdEarningsTable extends Migration
     }
 }
 
+

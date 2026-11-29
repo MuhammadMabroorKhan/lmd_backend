@@ -1747,40 +1747,217 @@ private function createOrUpdateSuborder($groupData, $orderId)
             ], 200);
         }
         
+
+
+
+
+
+
+ public function getCustomerOrdersForFiltered($customerId)
+        {
+             $orderDetails = DB::table('orders')
+    ->join('suborders', 'orders.id', '=', 'suborders.orders_ID')
+    ->join('orderdetails', 'suborders.id', '=', 'orderdetails.suborders_ID')
+    ->select(
+        'orders.id as order_id',
+        'orders.order_date',
+        'orders.total_amount as order_total_amount',
+        'suborders.id as suborder_id',
+        'suborders.status as suborder_status',
+        'suborders.payment_status as suborder_payment_status',
+        'suborders.total_amount as suborder_total_amount',
+        'suborders.vendor_type',
+        'suborders.vendor_order_id',
+        'suborders.estimated_delivery_time',
+        'suborders.delivery_time',
+        'suborders.deliveryboys_ID',
+        'suborders.vendor_ID',
+        'suborders.shop_ID',
+        'suborders.branch_ID',
+        'suborders.created_at as suborder_created_at',
+        'suborders.updated_at as suborder_updated_at',
+        'orderdetails.itemdetails_ID as item_detail_id', // Just the ID
+        'orderdetails.quantity as item_quantity',
+        'orderdetails.total as item_total'
+    )
+    ->where('orders.customers_ID', $customerId)
+    ->get();
+
+            if ($orderDetails->isEmpty()) {
+                return response()->json(['message' => 'Order not found or no details available'], 404);
+            }
+        
+            $groupedOrderDetails = [];
+        
+            foreach ($orderDetails as $detail) {
+                $suborderId = $detail->suborder_id;
+          $deliveryid=$detail->deliveryboys_ID;
+           if ($deliveryid){
+                if (!isset($groupedOrderDetails[$suborderId])) {
+                   
+                // if (!isset($groupedOrderDetails[$suborderId])) {
+                    $groupedOrderDetails[$suborderId] = [
+                        'suborder_id' =>$detail->suborder_id,
+                        'suborder_total_amount' => $detail->suborder_total_amount,
+                        'vendor_type' => $detail->vendor_type,
+                        'vendor_order_id' => $detail->vendor_order_id,
+                        'deliveryboys_ID' => $detail->deliveryboys_ID,
+                        'vendor_ID' => $detail->vendor_ID,
+                        'shop_ID' => $detail->shop_ID,
+                        'branch_ID' => $detail->branch_ID,
+                        'items' => [],
+                    ];
+        
+                    // Call the menu function
+                    $menuResponse = $this->getVendorShopBranchMenu(
+                        $detail->vendor_ID,
+                        $detail->shop_ID,
+                        $detail->branch_ID
+                    );
+        
+
+                    Log::info("IDs - Vendor: {$detail->vendor_ID}, Shop: {$detail->shop_ID}, Branch: {$detail->branch_ID}");
+
+                    Log::info("Raw menu response: " . json_encode($menuResponse));
+        
+                    if ($menuResponse instanceof \Illuminate\Http\JsonResponse) {
+                        $menuData = $menuResponse->getData(true);
+                        Log::info("Extracted from JsonResponse: " . json_encode($menuData));
+                     // this makes it usable
+                        
+
+                    } else {
+                        $menuData = json_decode($menuResponse, true);
+                        Log::info("Decoded JSON: " . json_encode($menuData));
+                    }
+        
+                    Log::info("Final processed menu data: " . json_encode($menuData));
+        
+                    $groupedOrderDetails[$suborderId]['menu_info'] = collect($menuData);
+                }
+        
+                $menuCollection = $groupedOrderDetails[$suborderId]['menu_info'];
+                $menuItem = $menuCollection->firstWhere('itemdetail_id', (int)$detail->item_detail_id);
+                Log::info("Looking for itemdetail_id: {$detail->item_detail_id} in menu IDs: " . collect($menuData)->pluck('itemdetail_id')->join(', '));
+
+                $groupedOrderDetails[$suborderId]['items'][] = [
+                    'item_detail_id' => $menuItem['itemdetail_id'] ?? $detail->item_detail_id,
+                    'item_name' => $menuItem['item_name'], // ?? $detail->item_name,
+                    'item_quantity' => $detail->item_quantity,
+                    'item_total' => $detail->item_total,
+                    'item_description' => $menuItem['item_description'] ?? null,
+                    'timesensitive' => $menuItem['timesensitive'] ?? null,
+                    'preparation_time' => $menuItem['preparation_time'] ?? null,
+                    'itemPicture' => $menuItem['itemPicture'] ?? null,
+                    'variation_name' => $menuItem['variation_name'] ?? null,
+                    'price' => $menuItem['price'] ?? $detail->item_price,
+                    'additional_info' => $menuItem['additional_info'] ?? null,
+                    'item_category_id' => $menuItem['item_category_id'] ?? null,
+                    'item_category_name' => $menuItem['item_category_name'] ?? null,
+                    'attributes' => $menuItem['attributes'] ?? [],
+                    'error_message' => $menuItem ? null : "Item details not found for itemdetail_id: " . $detail->item_detail_id,
+                ];
+            }
+        }
+            // Cleanup before response
+            foreach ($groupedOrderDetails as &$suborder) {
+                unset($suborder['menu_info']);
+            }
+        
+            // return response()->json([
+            //     'order_date' => $orderDetails->first()->order_date,
+            //     'suborders' => array_values($groupedOrderDetails),
+            // ], 200);
+
+
+ return response()->json([
+                'order_date' => $orderDetails->first()->order_date,
+                'suborders' => array_values($groupedOrderDetails),
+            ], 200);
+
+
+        }
+
+
+
+
+public function getFrequent($id){
+ $orderDetails = DB::table('orderdetails')
+    ->join('suborders', 'orderdetails.suborders_ID', '=', 'suborders.id')
+    ->join('itemdetails', 'orderdetails.itemdetails_ID', '=', 'itemdetails.id')
+    ->join('items', 'itemdetails.item_ID', '=', 'items.id')
+    ->select(
+        'orderdetails.itemdetails_ID', // Just the ID
+'orderdetails.suborders_ID',
+'items.name'
+    )
+    ->where('orderdetails.itemdetails_ID', $id)
+    ->get();
+
+            if ($orderDetails->isEmpty()) {
+                return response()->json(['message' => 'Order not found or no details available'], 404);
+            }
+
+   $otherItems=[];
+   $otherItemsDetails=[];
+  foreach ($orderDetails as $detail) {
+                $suborderId = $detail->suborders_ID;
+                $itemDetailId = $detail->itemdetails_ID;
+ $otherItems = DB::table('orderdetails')
+  ->join('itemdetails', 'orderdetails.itemdetails_ID', '=', 'itemdetails.id')
+    ->join('items', 'itemdetails.item_ID', '=', 'items.id')
+    ->select(
+        'orderdetails.itemdetails_ID', // Just the ID
+         'orderdetails.suborders_ID',
+         'items.name'
+    )
+    ->where('orderdetails.suborders_ID', $suborderId)
+    ->get();
+
+    if ($otherItems->isEmpty()) {
+                return response()->json(['message' => 'otherItems not found or no details available'], 404);
+            }
+
+ $otherItemsDetails[] = collect($otherItems);
+    }
+$count=0;
+$otherItemsDetailsgroup=[];
+  foreach ($otherItemsDetails as $odetail) {
+ foreach ($odetail as $d) {
+$suborderId = $d->suborders_ID;
+$itemDetailId = $d->itemdetails_ID;
+
+if($itemDetailId!=$id){
+    $count+=1;
+}
+ $otherItemsDetailsgroup[] = collect($d);
+}
+  }
+
+ return response()->json(
+                 $otherItemsDetailsgroup);
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+public function getAllItems() {
+    $items = DB::table( 'items' )->select( 'id', 'name' )->get();
+    return response()->json( $items, 200 );
+}
+
+
         public function getOrderDetails($orderId)
         {
-            // $orderDetails = DB::table('orders')
-            //     ->join('suborders', 'orders.id', '=', 'suborders.orders_ID')
-            //     ->join('orderdetails', 'suborders.id', '=', 'orderdetails.suborders_ID')
-            //     ->join('itemdetails', 'orderdetails.itemdetails_ID', '=', 'itemdetails.id')
-            //     ->join('items', 'itemdetails.item_ID', '=', 'items.id')
-            //     ->select(
-            //         'orders.id as order_id',
-            //         'orders.order_date',
-            //         'orders.order_status',
-            //         'orders.total_amount as order_total_amount',
-            //         'suborders.id as suborder_id',
-            //         'suborders.status as suborder_status',
-            //         'suborders.payment_status as suborder_payment_status',
-            //         'suborders.total_amount as suborder_total_amount',
-            //         'suborders.vendor_type',
-            //         'suborders.vendor_order_id',
-            //         'suborders.estimated_delivery_time',
-            //         'suborders.delivery_time',
-            //         'suborders.deliveryboys_ID',
-            //         'suborders.vendor_ID',
-            //         'suborders.shop_ID',
-            //         'suborders.branch_ID',
-            //         'suborders.created_at as suborder_created_at',
-            //         'suborders.updated_at as suborder_updated_at',
-            //         'itemdetails.id as item_detail_id',
-            //         'items.name as item_name',
-            //         'itemdetails.price as item_price',
-            //         'orderdetails.quantity as item_quantity',
-            //         'orderdetails.total as item_total'
-            //     )
-            //     ->where('orders.id', $orderId)
-            //     ->get();
         $orderDetails = DB::table('orders')
     ->join('suborders', 'orders.id', '=', 'suborders.orders_ID')
     ->join('orderdetails', 'suborders.id', '=', 'orderdetails.suborders_ID')
@@ -1906,6 +2083,8 @@ private function createOrUpdateSuborder($groupData, $orderId)
 
 
 
+
+        
 
 
         public function getStatuses()
@@ -2075,6 +2254,7 @@ public function getRatingsStatusForSuborder($suborderId)
                 'rating_stars' => $deliveryRating->rating_stars,
                 'comments' => $deliveryRating->comments,
                 'rating_date' => $deliveryRating->rating_date,
+                'tip'=>$deliveryRating->tip,
             ];
         }
 
@@ -2384,6 +2564,7 @@ public function rateDeliveryBoy(Request $request)
             'suborder_ID' => 'required|exists:suborders,id',
             'rating_stars' => 'required|integer|min:1|max:5',
             'comments' => 'nullable|string|max:255',
+            'tip'=>'nullable|string'
         ]);
 
         $suborder = DB::table('suborders')->where('id', $validated['suborder_ID'])->first();
@@ -2408,6 +2589,7 @@ public function rateDeliveryBoy(Request $request)
             'rating_stars' => $validated['rating_stars'],
             'comments' => $validated['comments'],
             'rating_date' => now(),
+            'tip'=>$validated['tip'],
             'created_at' => now(),
             'updated_at' => now(),
         ]);

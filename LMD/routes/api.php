@@ -19,9 +19,15 @@ Route::get('/user', function (Request $request) {
 Route::post('/signup', [CustomerController::class, 'signup']);
 Route::get('/customers/{id}', [CustomerController::class, 'getCustomerData']);
 Route::POST('/customers/{id}', [CustomerController::class, 'updateCustomer']);
+Route::get('/getFrequent/{id}', [CustomerController::class, 'getFrequent']);
+
+Route::get('/getAllItems', [CustomerController::class, 'getAllItems']);
 Route::delete('/customers/{id}', [CustomerController::class, 'deleteCustomer']);
 Route::get('/customers/{id}/orders', [CustomerController::class, 'getCustomerOrders']);
+Route::get('/customers/{id}/filteredorders', [CustomerController::class, 'getCustomerOrdersForFiltered']);
+
 Route::get('/orders/{id}/details', [CustomerController::class, 'getOrderDetails']);
+
 Route::get('/suborders/{suborderId}/detailsForRating', [CustomerController::class, 'getSuborderDetailsForRating']);
 Route::get('/suborders/{suborderId}/detailsForRatingStatus', [CustomerController::class, 'getRatingsStatusForSuborder']);
 Route::post('/itemrating', [CustomerController::class, 'addItemRating']);
@@ -189,6 +195,8 @@ Route::get('/admin/vendors/{id}/rejection-reasons', [AdminController::class, 'ge
 // Admin Routes
 
 Route::get('/cities', [AdminController::class, 'getAllCities']);
+
+
 Route::post('/admin/cities/add', [AdminController::class, 'addCity']);
 Route::delete('/admin/cities/delete/{id}', [AdminController::class, 'deleteCity']);
 Route::get('/admin/branches/pendingBranches', [AdminController::class, 'getPendingBranches']);
